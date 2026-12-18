@@ -10,7 +10,7 @@
 «Okay.»/«Bye» на пустом аудио). Авто-стоп через 120 с — страховка.
 Esc — отмена записи.
 
-Одинаковый хоткей и API на обеих машинах (Mac + Linux/myPC), веса модели
+Одинаковый хоткей и API на обеих машинах (Mac + Linux), веса модели
 заквантованы в **int8** (~240 МБ вместо ~950 МБ), inference быстрый
 (RTF ~50 на CPU).
 
@@ -41,10 +41,13 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 
 ### Автозапуск
 
-- **macOS**: `server/mac/run.sh` + LaunchAgent `server/mac/com.gigaam-stt.plist`
-  → `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gigaam-stt.plist`
+- **macOS**: скопируй `server/mac/run.sh` в `~/gigaam-stt/` и
+  `server/mac/com.gigaam-stt.plist` в `~/Library/LaunchAgents/`
+  (в plist прописаны абсолютные пути — поправь под своего пользователя),
+  затем `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gigaam-stt.plist`
   (RunAtLoad + KeepAlive; логи в `~/gigaam-stt/server.log`).
-- **Linux**: user-юнит `server/linux/gigaam-stt.service`
+- **Linux**: код сервера — в `~/gigaam-stt/` (юнит ссылается на `%h/gigaam-stt`),
+  user-юнит `server/linux/gigaam-stt.service`
   → `~/.config/systemd/user/`, `systemctl --user daemon-reload &&
   systemctl --user enable --now gigaam-stt` (+ `loginctl enable-linger $USER`
   для автозапуска без логина).
@@ -64,16 +67,16 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 
 | Переменная | По умолчанию | Смысл |
 |---|---|---|
-| `GIGAAM_HOST` | 127.0.0.1 | адрес бинда (на myPC для LAN — 0.0.0.0) |
+| `GIGAAM_HOST` | 127.0.0.1 | адрес бинда (на Linux-ПК для LAN — 0.0.0.0) |
 | `GIGAAM_PORT` | 8100 | порт |
 | `GIGAAM_MODEL` | gigaam-v4-e2e-rnnt | id модели onnx-asr |
 | `GIGAAM_QUANT` | int8 | квантование (int8/fp16) |
-| `GIGAAM_THREADS` | 6 | intra-op потоки onnxruntime |
+| `GIGAAM_THREADS` | 8 | intra-op потоки onnxruntime |
 | `GIGAAM_VAD_MAX_S` | 25 | порог длины для обхода VAD-сегментации |
 | `GIGAAM_MAX_UPLOAD_MB` | 200 | лимит загружаемого файла |
 | `GIGAAM_API_TOKEN` | — | Bearer-токен (в `.env`, chmod 600) |
 
-## Mac-клиент
+## MacOS-клиент
 
 Зависимости: Hammerspoon 1.1.1, `ffmpeg` (homebrew), разрешение на микрофон
 для Hammerspoon.
@@ -89,16 +92,16 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 Орб: красный frosted-кружок (variant 11) «liquid glass» над Dock,
 «дышит» во время записи. Стиль/позицию можно подобрать через `mac/showcase.lua`.
 
-## Linux-клиент (myPC, KDE/Wayland)
+## Linux-клиент
 
-Зависимости: `ffmpeg`, `ydotool` + демон `ydotoold`, Python 3 (dbus), KWin.
+Зависимости: `ffmpeg`, `ydotool` + демон `ydotoold`, `wl-copy` (пакет
+wl-clipboard), Python 3 (dbus, gi), KWin.
 
 1. `linux/bin/dictate`, `linux/bin/dictate-dbus.py` → `~/bin/` (chmod +x).
-2. D-Bus: `linux/dbus/org.gigaam.Dictate.service` → `~/.local/share/dbus-1/services/`.
-3. Юниты: `linux/systemd/gigaam-dictate.service` (dbus-сервис),
+2. Юниты: `linux/systemd/gigaam-dictate.service` (dbus-сервис),
    `linux/systemd/ydotoold.service` → `~/.config/systemd/user/`,
    `systemctl --user enable --now gigaam-dictate ydotoold`.
-4. KWin-скрипт: `linux/kwin/dictation/` → `~/.local/share/kwin/scripts/dictation/`,
+3. KWin-скрипт: `linux/kwin/dictation/` → `~/.local/share/kwin/scripts/dictation/`,
    включить в настройках KWin.
 
 Вставка текста — через `ydotool key` (Ctrl+V); синтетический хоткей для
@@ -109,7 +112,7 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 ```bash
 cd server
 .venv/bin/python smoke.py                     # или:
-TOKEN=$(grep -oP '(?<=GIGAAM_API_TOKEN=).*' .env)
+TOKEN=$(sed -n 's/^GIGAAM_API_TOKEN=//p' .env)
 curl -H "Authorization: Bearer $TOKEN" -F "file=@tests/example.wav" \
   http://127.0.0.1:8100/transcribe
 ```
