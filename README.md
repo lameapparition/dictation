@@ -83,17 +83,10 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 
 ### Автозапуск
 
-- **macOS**: скопируй `server/mac/run.sh` в `~/gigaam-stt/` и
-  `server/mac/com.gigaam-stt.plist` в `~/Library/LaunchAgents/`
-  (в plist плейсхолдер `__HOME__` — замени на путь своего домашнего
-  каталога; `mac/install.sh` делает это сам),
-  затем `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gigaam-stt.plist`
-  (RunAtLoad + KeepAlive; логи в `~/gigaam-stt/server.log`).
-- **Linux**: код сервера — в `~/gigaam-stt/` (юнит ссылается на `%h/gigaam-stt`),
-  user-юнит `server/linux/gigaam-stt.service`
-  → `~/.config/systemd/user/`, `systemctl --user daemon-reload &&
-  systemctl --user enable --now gigaam-stt` (+ `loginctl enable-linger $USER`
-  для автозапуска без логина).
+Настраивается установщиками автоматически: **macOS** — launchd-агент
+(RunAtLoad + KeepAlive, логи в `~/gigaam-stt/server.log`); **Linux** —
+systemd user-юнит `gigaam-stt`. Для автозапуска без логина на Linux —
+`loginctl enable-linger $USER`.
 
 ### Эндпоинты
 
