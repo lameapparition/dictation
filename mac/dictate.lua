@@ -252,6 +252,12 @@ local function transcribe(path)
       return
     end
     local ok, payload = pcall(hs.json.decode, stdout)
+    if ok and type(payload) == "table" and type(payload.detail) == "string" then
+      -- сервер вернул ошибку (401/400/500): {"detail": "..."}
+      hideHUD(); state = "idle"
+      notify("Ошибка сервера GigaAM: " .. payload.detail)
+      return
+    end
     if not ok or type(payload) ~= "table" or type(payload.text) ~= "string" then
       hideHUD(); state = "idle"
       notify("Неожиданный ответ сервера")
