@@ -137,37 +137,44 @@ RTF — во сколько раз распознавание быстрее р�
 
 ## MacOS-клиент
 
-Зависимости: Hammerspoon 1.1.1, `ffmpeg` (homebrew), разрешение на микрофон
-для Hammerspoon.
+Зависимости: Hammerspoon 1.1.1, `ffmpeg` (homebrew), разрешения
+**Accessibility** и **Microphone** (System Settings → Privacy & Security —
+глобальная горячая клавиша, синтетический Cmd+V и запись звука).
 
-1. `dictate.lua` → `~/.hammerspoon/dictate.lua`, в `~/.hammerspoon/init.lua`
-   добавить `require("dictate")`.
-2. Собрать и установить орб-модуль: `mac/build-glass.sh` (кладёт `glass.so`
-   в `~/.hammerspoon/`, перезапускает Hammerspoon). Заголовки Lua 5.4 —
-   в `mac/glass-headers/`.
-3. Токен для сервера: `~/.config/opencode/gigaam-stt.token` (используется
-   и диктовкой, и плагином OpenCode).
+Установка — `mac/install.sh` (см. «Быстрая установка»): кладёт `dictate.lua`
+в `~/.hammerspoon/`, подключает `require("dictate")` в `init.lua`, собирает
+орб-модуль `glass.so` из `mac/glass.m` и перезапускает Hammerspoon.
 
-Орб: красный frosted-кружок (variant 11) «liquid glass» над Dock,
-«дышит» во время записи. Стиль/позицию можно подобрать через `mac/showcase.lua`.
+Как работает: хоткей **Ctrl+⌥V** пишет с микрофона через ffmpeg
+(avfoundation), затем текст вставляется в активное поле через буфер обмена
+и синтетический Cmd+V (старое содержимое буфера восстанавливается — надёжно
+для кириллицы). Индикатор записи — «дышащий» frosted-кружок «liquid glass»
+(NSGlassEffectView) над Dock.
+
+Настройки — в начале `dictate.lua`: endpoint сервера, путь к токену, путь к
+ffmpeg, устройство записи, таймер авто-стопа, размер и отступ орба. Токен
+— `~/.config/opencode/gigaam-stt.token` (общий для всех компонентов).
+Внешний вид орба можно подобрать вживую через `mac/showcase.lua`.
 
 ## Linux-клиент
 
-Зависимости: `ffmpeg`, `ydotool` + демон `ydotoold`, `wl-copy` (пакет
-wl-clipboard), Python 3 (dbus, gi), KWin; для отмены по Esc — `python-evdev`
-(пакет evdev для Python 3).
+Для KDE Plasma (Wayland и XWayland). Цепочка: KWin-скрипт ловит хоткей
+**Ctrl+Alt+V** → D-Bus-сервис `org.gigaam.Dictate` → `~/bin/dictate` пишет
+с микрофона (ffmpeg/pulse) и отправляет на сервер → текст вставляется через
+`wl-copy` + синтетический Ctrl+V от `ydotool` (работает и для XWayland-
+приложений). Отмену по Esc обеспечивает evdev-наблюдатель
+`dictate-esc-watch` — активен только во время записи.
 
-1. `linux/bin/dictate`, `linux/bin/dictate-dbus.py`,
-   `linux/bin/dictate-esc-watch` → `~/bin/` (chmod +x).
-2. Юниты: `linux/systemd/gigaam-dictate.service` (dbus-сервис),
-   `linux/systemd/ydotoold.service` → `~/.config/systemd/user/`,
-   `systemctl --user enable --now gigaam-dictate ydotoold`.
-3. KWin-скрипт: `linux/kwin/dictation/` → `~/.local/share/kwin/scripts/dictation/`,
-   включить в настройках KWin.
+Зависимости: `ffmpeg`, `ydotool` + демон `ydotoold`, `wl-clipboard`,
+Python 3 (`dbus`, `gi`), `python-evdev` (для отмены по Esc), KWin.
 
-Вставка текста — через `ydotool key` (Ctrl+V); синтетический хоткей для
-тестов (toggle: запись ↔ стоп+вставка):
-`YDOTOOL_SOCKET=/run/user/1000/ydotoold.socket ydotool key -d 200 29:1 56:1 47:1 47:0 56:0 29:0`.
+Установка — `linux/install.sh` (см. «Быстрая установка»): разложит клиенты,
+KWin-скрипт и systemd-юниты (сервер, D-Bus-сервис, `ydotoold`) и запустит их.
+После свежей установки включите скрипт Dictation в настройках KWin
+(или перезайдите в сессию) — хоткей появится только после его загрузки.
+
+Настройки — в начале `~/bin/dictate`: endpoint сервера, путь к токену,
+таймер авто-стопа, параметры записи. Токен — тот же файл, что и на macOS.
 
 ## Тесты
 
