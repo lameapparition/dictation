@@ -20,6 +20,12 @@
 в **int8** (~240 МБ; fp16 — ~450 МБ); inference на CPU быстрый —
 RTF ~30–60 (распознавание в десятки раз быстрее реального времени).
 
+По замерам [авторов](https://github.com/salute-developers/GigaAM),
+GigaAM-v4 обходит GigaAM-v3-E2E на 35% на русском
+и Whisper-large-v3 на английском — best-in-class для своего размера;
+Multilingual-v2 — state-of-the-art на языках СНГ и Европы. Обе модели
+поддерживают streaming с чанками 160/320/640 мс.
+
 ![Демо: хоткей — орб-индикатор — вставка распознанного текста](docs/dictation-demo.gif)
 
 Протестировано на:
