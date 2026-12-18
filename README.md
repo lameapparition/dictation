@@ -105,7 +105,8 @@ wl-clipboard), Python 3 (dbus, gi), KWin.
    включить в настройках KWin.
 
 Вставка текста — через `ydotool key` (Ctrl+V); синтетический хоткей для
-тестов: `YDOTOOL_SOCKET=/run/user/1000/ydotoold.socket ydotool key -d 120 29 56 47`.
+тестов (toggle: запись ↔ стоп+вставка):
+`YDOTOOL_SOCKET=/run/user/1000/ydotoold.socket ydotool key -d 200 29:1 56:1 47:1 47:0 56:0 29:0`.
 
 ## Тесты
 
