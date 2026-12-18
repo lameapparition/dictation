@@ -15,7 +15,7 @@
     GIGAAM_MAX_UPLOAD_MB  лимит размера загружаемого файла (по умолчанию 200)
     GIGAAM_API_TOKEN      секретный токен: если задан, /transcribe и /v1/audio/transcriptions
                           требуют заголовок "Authorization: Bearer <token>" (иначе 401).
-                          /health и /开放 остаются без авторизации.
+                          /health и / остаются без авторизации.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _load_models() -> None:
     )
     vad = onnx_asr.load_vad("silero-vad")
     _state["asr"] = asr
-    _state["vad"] = vad  # standalone adapter: silence gate for short clips
+    _state["vad"] = vad  # silero VAD отдельно: гейт тишины для коротких фрагментов
     _state["vad_model"] = asr.with_vad(vad)
     _state["languages"] = getattr(asr, "supported_languages", None)
     log.info("models loaded in %.1fs; languages=%s", time.monotonic() - t0, _state["languages"])
