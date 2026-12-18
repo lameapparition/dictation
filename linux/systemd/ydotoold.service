@@ -1,0 +1,12 @@
+[Unit]
+Description=ydotoold — synthetic input daemon for dictation paste (Ctrl+V)
+Documentation=man:ydotoold(1)
+After=default.target
+
+[Service]
+ExecStart=/usr/bin/ydotoold --socket-path=/run/user/1000/ydotoold.socket --mouse-off
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

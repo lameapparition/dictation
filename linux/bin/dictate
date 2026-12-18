@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# GigaAM dictation — KDE Plasma (Wayland/XWayland).
+#
+# Toggle (глобальная горячая клавиша Ctrl+Alt+V через KWin-скрипт "dictation"):
+#   1-е нажатие  — старт записи (ffmpeg/pulse)
+#   2-е нажатие  — стоп, транскрибация на GigaAM-сервере, вставка в активное поле
+#
+# Вставка: wl-copy + синтетический Ctrl+V через ydotool (работает и для
+# Wayland-, и для XWayland-приложений). Тишина (VAD-гейт на сервере) ->
+# пустой текст -> ничего не вставляется.
+#
+# Вызывается D-Bus активацией (org.gigaam.Dictate) из KWin-скрипта;
+# также можно запускать вручную: dictate (toggle) / --start / --stop.
+
+set -u
+
+ENDPOINT="http://127.0.0.1:8100/v1/audio/transcriptions"
+USER_HOME="${HOME:-/home/yegor}"
+TOKEN_FILE="$USER_HOME/.config/opencode/gigaam-stt.token"
+RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
+STATE_FILE="$RUNTIME/gigaam-dictate.state"
+WAV_TEMPLATE="$RUNTIME/gigaam-dictate-XXXXXX.wav"
+MAX_SECONDS=120
+SELF="$USER_HOME/bin/dictate"
+
+# На случай «чистого» окружения D-Bus активации
+export PATH="/usr/local/bin:/usr/bin:/bin"
+export YDOTOOL_SOCKET="${YDOTOOL_SOCKET:-$RUNTIME/ydotoold.socket}"
+
+notify() { notify-send -a "Dictation" -t 3000 "$1" "${2:-}" 2>/dev/null || true; }
+
+start_recording() {
+  local wav
+  wav="$(mktemp "$WAV_TEMPLATE")" || { notify "⚠️ Dictation" "Не удалось создать временный файл"; return 1; }
+  notify "🎤 Listening…" "Ctrl+Alt+V — стоп и вставка"
+  ffmpeg -hide_banner -nostdin -loglevel error \
+    -f pulse -i default -vn -acodec pcm_s16le -ar 16000 -ac 1 \
+    -y "$wav" </dev/null &
+  local fpid=$!
+  # Страховка: авто-стоп, если пользователь забыл
+  (
+    sleep "$MAX_SECONDS"
+    [ -f "$STATE_FILE" ] && "$SELF" --force-stop
+  ) &
+  local wpid=$!
+  printf '%s|%s|%s\n' "$fpid" "$wav" "$wpid" > "$STATE_FILE"
+}
+
+stop_recording() {
+  [ -f "$STATE_FILE" ] || return 0
+  local state fpid wav wpid
+  state="$(cat "$STATE_FILE" 2>/dev/null)" || return 0
+  rm -f "$STATE_FILE" # идемпотентно: ручной стоп и watchdog не сработают дважды
+  IFS='|' read -r fpid wav wpid <<<"$state"
+  [ -n "${wpid:-}" ] && kill "$wpid" 2>/dev/null
+  if [ -n "${fpid:-}" ]; then
+    kill -TERM "$fpid" 2>/dev/null
+    local i=0
+    while kill -0 "$fpid" 2>/dev/null && [ "$i" -lt 30 ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$fpid" 2>/dev/null
+  fi
+  transcribe_and_paste "${wav:-}"
+}
+
+transcribe_and_paste() {
+  local wav="$1"
+  if [ -z "$wav" ] || [ ! -s "$wav" ]; then
+    rm -f "$wav" 2>/dev/null
+    notify "🤫 Dictation" "Нечего распознавать"
+    return
+  fi
+  notify "⏳ Transcribing…" "GigaAM · yegorpc"
+  local token resp text
+  token="$(cat "$TOKEN_FILE" 2>/dev/null || true)"
+  if [ -z "$token" ]; then
+    rm -f "$wav"
+    notify "⚠️ Dictation" "Файл токена не найден: $TOKEN_FILE"
+    return
+  fi
+  resp="$(curl -s --max-time 120 -H "Authorization: Bearer $token" -F "file=@$wav" "$ENDPOINT" 2>/dev/null)"
+  rm -f "$wav"
+  if [ -z "$resp" ]; then
+    notify "⚠️ Dictation" "Сервер GigaAM недоступен (127.0.0.1:8100)"
+    return
+  fi
+  text="$(printf '%s' "$resp" | python3 -c 'import sys, json
+try:
+    print(json.load(sys.stdin).get("text", ""))
+except Exception:
+    pass' 2>/dev/null)"
+  if [ -z "$text" ]; then
+    notify "🤫 Dictation" "Речь не обнаружена — ничего не вставлено"
+    return
+  fi
+  printf '%s' "$text" | wl-copy
+  # ydotool: LEFTCTRL=29, V=47 -> синтетический Ctrl+V
+  if ydotool key 29:1 47:1 29:0 47:0 2>/dev/null; then
+    notify "✅ Dictation" "Вставлено в активное поле"
+  else
+    notify "⚠️ Dictation" "Текст в буфере — вставьте вручную (Ctrl+V)"
+  fi
+}
+
+case "${1:-}" in
+  --start) start_recording ;;
+  --stop | --force-stop) stop_recording ;;
+  *)
+    if [ -f "$STATE_FILE" ]; then
+      stop_recording
+    else
+      start_recording
+    fi
+    ;;
+esac

@@ -1,0 +1,17 @@
+[Unit]
+Description=GigaAM STT server (CPU-only, gigaam-v4-e2e-rnnt int8)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/gigaam-stt
+ExecStart=%h/gigaam-stt/.venv/bin/python %h/gigaam-stt/server.py
+Restart=on-failure
+RestartSec=5
+Environment=GIGAAM_HOST=0.0.0.0
+Environment=GIGAAM_PORT=8100
+Environment=GIGAAM_THREADS=8
+EnvironmentFile=%h/gigaam-stt/.env
+
+[Install]
+WantedBy=default.target

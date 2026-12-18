@@ -1,0 +1,13 @@
+# Зависимости сервера GigaAM STT (Python 3.12, CPU-only)
+# Установка:
+#   uv venv --python 3.12 .venv
+#   uv pip install --python .venv/bin/python -r requirements.txt
+# (numpy/tqdm/starlette приходят транзитивно)
+
+onnx-asr==0.13.0
+onnxruntime==1.32.0
+fastapi==0.168.3
+uvicorn==0.58.0
+python-multipart==0.0.36
+# onnx-asr не тянет huggingface_hub сам, а без него не скачивается модель:
+huggingface-hub==2.8.0
