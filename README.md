@@ -220,3 +220,17 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@tests/example.wav" \
 Endpoint по умолчанию — локальный сервер `http://127.0.0.1:8100/...`
 (guard конфига плагина: только https или private/local хосты). Полная
 таблица полей — в `opencode/plugins/gigaam-stt/README.md`.
+
+## Благодарности
+
+Орб «liquid glass» на macOS опирается на исследования приватного
+API Apple `NSGlassEffectView`:
+
+- [electron-liquid-glass](https://github.com/Meridius-Labs/electron-liquid-glass)
+  — реверс-инжиниринг приватного API и соответствие вариантов стекла;
+- [qt-liquid-glass](https://github.com/fsalinas26/qt-liquid-glass)
+  — нативный порт и выводы о порядке настройки эффекта.
+
+Код этих проектов не используется: орб — самостоятельный ObjC-модуль
+для Hammerspoon (`mac/glass.m`), заимствованы только результаты
+исследований и приёмы.
