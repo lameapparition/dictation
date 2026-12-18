@@ -10,11 +10,9 @@ type State = "idle" | "recording" | "processing"
 const RECORDING_MODE = "gigaam-stt"
 const DEFAULT_KEYBIND = "ctrl+r"
 
-// Footer indicator: green square when idle; while recording, a red square
-// running across hollow cells — the same square style OpenCode uses for its
-// "model is working" indicator in the footer.
-const IDLE_SQUARE_FG = "#3fb950"
-const REC_SQUARE_FG = "#f85149"
+// Footer indicator: theme-adaptive colors — success green when idle,
+// error red while recording (a red square running across hollow cells,
+// the same square style as OpenCode's footer "model is working" indicator).
 const REC_CELL_FILLED = "■"
 const REC_CELL_EMPTY = "⬝"
 const REC_CELLS = 8
@@ -291,7 +289,13 @@ export default Plugin.define({
         const idle = current === "idle"
         return (
           <box paddingLeft={2} flexShrink={0} flexDirection="row" onMouseUp={onIndicatorClick}>
-            <text fg={idle ? IDLE_SQUARE_FG : REC_SQUARE_FG}>
+            <text
+              fg={
+                idle
+                  ? context.theme.text.feedback.success.base
+                  : context.theme.text.feedback.error.base
+              }
+            >
               {idle ? REC_CELL_FILLED : squareSeq(recPhase())}
             </text>
             <text
