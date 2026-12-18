@@ -10,11 +10,21 @@ type State = "idle" | "recording" | "processing"
 const RECORDING_MODE = "gigaam-stt"
 const DEFAULT_KEYBIND = "ctrl+r"
 
-// Footer indicator colors: green square when idle, blinking red while recording.
+// Footer indicator: green square when idle; while recording, a red square
+// running across hollow cells — the same square style OpenCode uses for its
+// "model is working" indicator in the footer.
 const IDLE_SQUARE_FG = "#3fb950"
-const REC_SQUARE_ON = "#f85149"
-const REC_SQUARE_OFF = "#5e2e2e"
-const BLINK_INTERVAL_MS = 500
+const REC_SQUARE_FG = "#f85149"
+const REC_CELL_FILLED = "■"
+const REC_CELL_EMPTY = "⬝"
+const REC_CELLS = 8
+const PULSE_INTERVAL_MS = 100
+
+const squareSeq = (phase: number): string => {
+  let s = ""
+  for (let i = 0; i < REC_CELLS; i++) s += i === phase ? REC_CELL_FILLED : REC_CELL_EMPTY
+  return s
+}
 
 const errorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message
@@ -26,14 +36,14 @@ export default Plugin.define({
   setup(context) {
     const [state, setState] = createSignal<State>("idle")
     const [config, setConfig] = createSignal<GigaamSttConfig | null>(null)
-    const [blinkOn, setBlinkOn] = createSignal(true)
+    const [recPhase, setRecPhase] = createSignal(0)
 
     let recorder: RecorderHandle | null = null
     let abortController: AbortController | null = null
     let popMode: (() => void) | null = null
     let maxTimer: ReturnType<typeof setTimeout> | null = null
     let submitTimer: ReturnType<typeof setTimeout> | null = null
-    let blinkTimer: ReturnType<typeof setInterval> | null = null
+    let pulseTimer: ReturnType<typeof setInterval> | null = null
     let disposed = false
 
     const notify = (message: string, variant: "info" | "success" | "warning" | "error" = "info") => {
@@ -59,16 +69,16 @@ export default Plugin.define({
       }
     }
 
-    const startBlink = () => {
-      if (blinkTimer !== null) return
-      setBlinkOn(true)
-      blinkTimer = setInterval(() => setBlinkOn((value) => !value), BLINK_INTERVAL_MS)
+    const startPulse = () => {
+      if (pulseTimer !== null) return
+      setRecPhase(0)
+      pulseTimer = setInterval(() => setRecPhase((p) => (p + 1) % REC_CELLS), PULSE_INTERVAL_MS)
     }
 
-    const stopBlink = () => {
-      if (blinkTimer === null) return
-      clearInterval(blinkTimer)
-      blinkTimer = null
+    const stopPulse = () => {
+      if (pulseTimer === null) return
+      clearInterval(pulseTimer)
+      pulseTimer = null
     }
 
     const enterMode = () => {
@@ -83,7 +93,7 @@ export default Plugin.define({
 
     const finish = () => {
       clearMaxTimer()
-      stopBlink()
+      stopPulse()
       if (state() !== "idle") setState("idle")
       exitMode()
     }
@@ -141,8 +151,8 @@ export default Plugin.define({
       recorder = handle
       setState("recording")
       enterMode()
-      startBlink()
-      notify(`Recording… ${loaded.keybind} — stop and insert, Esc — cancel`, "info")
+      startPulse()
+      notify(`recording… ${loaded.keybind} — stop and insert, Esc — cancel`, "info")
       const maxSeconds = loaded.capture.maxSeconds
       if (maxSeconds > 0) {
         maxTimer = setTimeout(() => {
@@ -259,10 +269,12 @@ export default Plugin.define({
 
     // Prompt footer: TUI-style status indicator, prepended so it sits left of
     // the location path; in flow, so the path and shortcut hints stay visible
-    // (the path truncates to make room). Idle: green square + "Record";
-    // recording: blinking red square + "Recording"; transcribing: nothing
-    // (Esc still cancels). Click: idle starts recording, recording stops and
-    // inserts. Hotkeys (Ctrl+R / Enter / Esc) stay available as well.
+    // (the path truncates to make room). Idle: green square + "record";
+    // recording: a red square running across hollow cells (the same square
+    // style as OpenCode's footer "model is working" indicator) + "recording";
+    // transcribing: nothing (Esc still cancels). Click: idle starts recording,
+    // recording stops and inserts. Hotkeys (Ctrl+R / Enter / Esc) stay
+    // available as well.
     type ClickEvent = { button: number }
     const onIndicatorClick = (event: ClickEvent) => {
       if (event.button !== 0) return // MouseButton.LEFT
@@ -279,14 +291,14 @@ export default Plugin.define({
         const idle = current === "idle"
         return (
           <box paddingLeft={2} flexShrink={0} flexDirection="row" onMouseUp={onIndicatorClick}>
-            <text fg={idle ? IDLE_SQUARE_FG : blinkOn() ? REC_SQUARE_ON : REC_SQUARE_OFF}>
-              ■
+            <text fg={idle ? IDLE_SQUARE_FG : REC_SQUARE_FG}>
+              {idle ? REC_CELL_FILLED : squareSeq(recPhase())}
             </text>
             <text
               fg={idle ? context.theme.text.muted : context.theme.text.base}
               paddingLeft={1}
             >
-              {idle ? "Record" : "Recording"}
+              {idle ? "record" : "recording"}
             </text>
           </box>
         )
@@ -296,7 +308,7 @@ export default Plugin.define({
     return async () => {
       disposed = true
       clearMaxTimer()
-      stopBlink()
+      stopPulse()
       if (submitTimer !== null) {
         clearTimeout(submitTimer)
         submitTimer = null
