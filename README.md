@@ -38,9 +38,10 @@ bash linux/install.sh  # Linux/KDE: сервер + клиенты + KWin-скр�
 
 | Каталог | Что |
 |---|---|
-| `server/` | HTTP-сервер распознавания (FastAPI, CPU-only): gigaam-v4-e2e-rnnt int8 + silero VAD. Общий для обеих машин |
-| `mac/` | Клиент macOS: Hammerspoon `dictate.lua` (запись ffmpeg/avfoundation → HTTP → вставка) + `glass.m` — ObjC-модуль орба «liquid glass» (NSGlassEffectView) над Dock |
-| `linux/` | Клиент Linux (KDE/Wayland): KWin-скрипт хоткея → D-Bus `org.gigaam.Dictate` → `~/bin/dictate` (запись ffmpeg → ydotool-вставка) |
+| `server/` | HTTP-сервер распознавания (FastAPI, CPU-only): gigaam-v4-e2e-rnnt int8 + silero VAD; запускается локально на каждой машине |
+| `mac/` | Клиент macOS: Hammerspoon `dictate.lua` (запись ffmpeg/avfoundation → HTTP → вставка) + `glass.m` — ObjC-модуль орба «liquid glass» (NSGlassEffectView) над Dock; `install.sh` — установка стека |
+| `linux/` | Клиент Linux (KDE/Wayland): KWin-скрипт хоткея → D-Bus `org.gigaam.Dictate` → `~/bin/dictate` (запись ffmpeg → ydotool-вставка); `install.sh` — установка всего стека |
+| `opencode/` | Плагин OpenCode: голосовой ввод внутри промпта (`Ctrl+R`) + пример конфига |
 
 ## Сервер
 
@@ -139,9 +140,24 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@tests/example.wav" \
 
 Примеры аудио в `server/tests/` (ru/en, короткие и длинные).
 
-## Плагин OpenCode (gigaam-stt)
+## Плагин OpenCode (голосовой ввод внутри OpenCode)
 
-Конфиг `~/.config/opencode/gigaam-stt.json`: провайдер `openai-compatible`,
-endpoint `http://127.0.0.1:8100/v1/audio/transcriptions` (на обеих машинах
-сервер теперь локальный), токен — `provider.apiKeyFile` →
-`~/.config/opencode/gigaam-stt.token`.
+Отдельный компонент стека: диктовка прямо в промпте OpenCode — `Ctrl+R`
+старт/стоп (стоп вставляет текст), `Enter` — стоп и автоотправка, `Esc` —
+отмена, кнопка 🎤 в футере. Исходники — в `opencode/plugins/gigaam-stt/`
+(TypeScript, без npm-зависимостей; ffmpeg нужен только для записи).
+
+Установка:
+
+1. Скопируй `opencode/plugins/gigaam-stt/*.ts(x)` →
+   `~/.config/opencode/plugins/gigaam-stt/` (авто-discovery плагинов).
+2. `opencode/gigaam-stt.json.example` → `~/.config/opencode/gigaam-stt.json`
+   (на Linux — `pulse`/`default` вместо `avfoundation`/`:0`) и там же
+   `gigaam-stt.token` (chmod 600, тот же токен, что у сервера).
+3. Разрешение конфликта с дефолтным `Ctrl+R` (переименование сессии):
+   `"keybinds": {"session.rename": "none"}` в `~/.config/opencode/cli.json`.
+4. Перезапусти OpenCode.
+
+Endpoint по умолчанию — локальный сервер `http://127.0.0.1:8100/...`
+(guard конфига: только https или private/local хосты). Подробности и
+полная таблица полей — в `opencode/plugins/gigaam-stt/README.md`.

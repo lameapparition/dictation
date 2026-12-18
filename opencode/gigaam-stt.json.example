@@ -1,0 +1,23 @@
+{
+  "keybind": "ctrl+r",
+  "capture": {
+    "ffmpegPath": "ffmpeg",
+    "inputFormat": "avfoundation",
+    "input": ":0",
+    "sampleRate": 16000,
+    "channels": 1,
+    "maxSeconds": 120,
+    "minBytes": 4096
+  },
+  "provider": {
+    "endpoint": "http://127.0.0.1:8100/v1/audio/transcriptions",
+    "model": "gigaam-v4-e2e-rnnt",
+    "apiKeyEnv": "",
+    "apiKeyFile": "gigaam-stt.token",
+    "language": "",
+    "timeoutSeconds": 120
+  },
+  "output": {
+    "appendTrailingSpace": true
+  }
+}
