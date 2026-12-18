@@ -9,8 +9,9 @@
 # Wayland-, и для XWayland-приложений). Тишина (VAD-гейт на сервере) ->
 # пустой текст -> ничего не вставляется.
 #
-# Вызывается D-Bus активацией (org.gigaam.Dictate) из KWin-скрипта;
-# также можно запускать вручную: dictate (toggle) / --start / --stop.
+# Вызывается D-Bus-сервисом org.gigaam.Dictate (dictate-dbus.py, systemd
+# gigaam-dictate.service) по хоткею из KWin-скрипта; также можно запускать
+# вручную: dictate (toggle) / --start / --stop.
 
 set -u
 
@@ -92,7 +93,18 @@ try:
 except Exception:
     pass' 2>/dev/null)"
   if [ -z "$text" ]; then
-    notify "🤫 Dictation" "Речь не обнаружена — ничего не вставлено"
+    # Пустой текст: либо тишина (VAD-гейт), либо сервер вернул ошибку
+    # (FastAPI шлёт {"detail": ...} на 4xx/5xx) — показываем detail.
+    err="$(printf '%s' "$resp" | python3 -c 'import sys, json
+try:
+    print(json.load(sys.stdin).get("detail", ""))
+except Exception:
+    pass' 2>/dev/null)"
+    if [ -n "$err" ]; then
+      notify "⚠️ Dictation" "Ошибка сервера GigaAM: $err"
+    else
+      notify "🤫 Dictation" "Речь не обнаружена — ничего не вставлено"
+    fi
     return
   fi
   printf '%s' "$text" | wl-copy
