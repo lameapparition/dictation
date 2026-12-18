@@ -60,10 +60,13 @@ bash linux/install.sh  # Linux/KDE
 
 | Каталог | Что |
 |---|---|
-| `server/` | HTTP-сервер распознавания (FastAPI, CPU-only): gigaam-v4-e2e-rnnt int8 + silero VAD; запускается локально на каждой машине |
-| `mac/` | Клиент macOS: Hammerspoon `dictate.lua` (запись ffmpeg/avfoundation → HTTP → вставка) + `glass.m` — ObjC-модуль орба «liquid glass» (NSGlassEffectView) над Dock; `install.sh` — установка стека |
-| `linux/` | Клиент Linux (KDE/Wayland): KWin-скрипт хоткея → D-Bus `org.gigaam.Dictate` → `~/bin/dictate` (запись ffmpeg → ydotool-вставка); `install.sh` — установка всего стека |
-| `opencode/` | Плагин OpenCode: голосовой ввод внутри промпта (`Ctrl+R`) + пример конфига; `install.sh` — автономная установка плагина |
+| `server/` | HTTP-сервер распознавания (FastAPI, CPU-only): gigaam-v4-e2e-rnnt int8 + silero VAD; запускается локально |
+| `mac/` | Клиент macOS: Hammerspoon `dictate.lua` (запись ffmpeg/avfoundation → HTTP → вставка) + `glass.m` — ObjC-модуль орба «liquid glass» (NSGlassEffectView) над Dock |
+| `linux/` | Клиент Linux (KDE/Wayland): KWin-скрипт хоткея → D-Bus `org.gigaam.Dictate` → `~/bin/dictate` (запись ffmpeg → ydotool-вставка) |
+| `opencode/` | Плагин OpenCode: голосовой ввод внутри промпта (`Ctrl+R`) + пример конфига |
+
+Установка — установщиками `mac/install.sh`, `linux/install.sh`,
+`opencode/install.sh` (см. «Быстрая установка»).
 
 ## Сервер
 
