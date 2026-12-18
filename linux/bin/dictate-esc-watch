@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Наблюдатель Esc для диктовки GigaAM (Linux/KDE Wayland).
+
+Запускается скриптом dictate на время записи и пассивно слушает клавиатуры
+через evdev: при нажатии Esc вызывает `dictate --cancel` (отмена записи без
+транскрибации и вставки). Клавиши не перехватывает (пассивный слушатель) —
+Esc проходит и в активное приложение; наблюдатель реагирует только на Esc.
+
+Завершается сам, когда state-файл записи исчезает (остановка по хоткею) или
+после срабатывания Esc. Если пакет evdev недоступен — тихо выходит и не
+мешает записи.
+
+Использование: dictate-esc-watch <state-file> <dictate-script>
+"""
+import os
+import select
+import subprocess
+import sys
+
+try:
+    import evdev
+    from evdev import ecodes
+except ImportError:
+    sys.exit(0)
+
+EV_KEY = ecodes.EV_KEY
+KEY_ESC = ecodes.KEY_ESC  # = 1
+
+
+def keyboard_fds():
+    """Открыть все устройства с EV_KEY (клавиатуры); вернуть {fd: device}."""
+    devs = {}
+    for path in evdev.list_devices():
+        try:
+            dev = evdev.InputDevice(path)
+        except OSError:
+            continue
+        if EV_KEY in dev.capabilities():
+            devs[dev.fd] = dev
+        else:
+            try:
+                dev.close()
+            except OSError:
+                pass
+    return devs
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(0)
+    state_file, dictate = sys.argv[1], sys.argv[2]
+
+    devs = keyboard_fds()
+    if not devs:
+        return
+    fds = list(devs.keys())
+
+    try:
+        while True:
+            # Запись остановлена (state-файл удалён) — тихо выходим.
+            if not os.path.exists(state_file):
+                break
+            try:
+                ready, _, _ = select.select(fds, [], [], 0.5)
+            except (OSError, ValueError):
+                break
+            if not ready:
+                continue
+            for fd in ready:
+                dev = devs.get(fd)
+                if dev is None:
+                    continue
+                try:
+                    events = dev.read()
+                except OSError:
+                    # Устройство отвалилось — больше не слушаем его.
+                    devs.pop(fd, None)
+                    if fd in fds:
+                        fds.remove(fd)
+                    try:
+                        dev.close()
+                    except OSError:
+                        pass
+                    continue
+                for ev in events:
+                    if ev.type == EV_KEY and ev.code == KEY_ESC and ev.value == 1:
+                        try:
+                            subprocess.run([dictate, "--cancel"])
+                        except OSError:
+                            pass
+                        raise SystemExit(0)
+    finally:
+        for dev in devs.values():
+            try:
+                dev.close()
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    main()

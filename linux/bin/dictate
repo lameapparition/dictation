@@ -9,9 +9,13 @@
 # Wayland-, и для XWayland-приложений). Тишина (VAD-гейт на сервере) ->
 # пустой текст -> ничего не вставляется.
 #
+# Отмена: во время записи Esc прерывает запись и выбрасывает аудио (без
+# транскрибации) — наблюдатель dictate-esc-watch (evdev), живёт только пока
+# идёт запись, поэтому обычный Esc в приложениях не затрагивается.
+#
 # Вызывается D-Bus-сервисом org.gigaam.Dictate (dictate-dbus.py, systemd
 # gigaam-dictate.service) по хоткею из KWin-скрипта; также можно запускать
-# вручную: dictate (toggle) / --start / --stop.
+# вручную: dictate (toggle) / --start / --stop / --cancel.
 
 set -u
 
@@ -34,24 +38,33 @@ start_recording() {
   local wav
   wav="$(mktemp "$WAV_TEMPLATE")" || { notify "⚠️ Dictation" "Не удалось создать временный файл"; return 1; }
   notify "🎤 Listening…" "Ctrl+Alt+V — стоп и вставка"
+  # stdout/stderr уходят в /dev/null: иначе фоновые процессы удерживают
+  # терминал/ssh-канал открытым и запуск «висит» до конца записи.
   ffmpeg -hide_banner -nostdin -loglevel error \
     -f pulse -i default -vn -acodec pcm_s16le -ar 16000 -ac 1 \
-    -y "$wav" </dev/null &
+    -y "$wav" </dev/null >/dev/null 2>&1 &
   local fpid=$!
   # Страховка: авто-стоп, если пользователь забыл
   (
     sleep "$MAX_SECONDS"
     [ -f "$STATE_FILE" ] && "$SELF" --force-stop
-  ) &
+  ) >/dev/null 2>&1 </dev/null &
   local wpid=$!
   printf '%s|%s|%s\n' "$fpid" "$wav" "$wpid" > "$STATE_FILE"
+  # Наблюдатель Esc: отмена записи по Esc. Живёт только пока есть state-файл
+  # (сам завершается при остановке записи); setsid — чтобы пережил выход скрипта.
+  local escwatch="$USER_HOME/bin/dictate-esc-watch"
+  if [ -x "$escwatch" ]; then
+    setsid "$escwatch" "$STATE_FILE" "$SELF" >/dev/null 2>&1 </dev/null &
+  fi
 }
 
-stop_recording() {
+# Убивает ffmpeg + watchdog, удаляет state-файл; печатает путь к wav в stdout.
+kill_recording() {
   [ -f "$STATE_FILE" ] || return 0
   local state fpid wav wpid
   state="$(cat "$STATE_FILE" 2>/dev/null)" || return 0
-  rm -f "$STATE_FILE" # идемпотентно: ручной стоп и watchdog не сработают дважды
+  rm -f "$STATE_FILE" # идемпотентно: стоп и watchdog/наблюдатель не сработают дважды
   IFS='|' read -r fpid wav wpid <<<"$state"
   [ -n "${wpid:-}" ] && kill "$wpid" 2>/dev/null
   if [ -n "${fpid:-}" ]; then
@@ -63,7 +76,23 @@ stop_recording() {
     done
     kill -9 "$fpid" 2>/dev/null
   fi
-  transcribe_and_paste "${wav:-}"
+  printf '%s' "${wav:-}"
+}
+
+stop_recording() {
+  local wav
+  wav="$(kill_recording)"
+  [ -n "$wav" ] || return 0
+  transcribe_and_paste "$wav"
+}
+
+# Отмена (Esc): убить запись, выбросить аудио — НЕ транскрибировать/не вставлять.
+cancel_recording() {
+  local wav
+  wav="$(kill_recording)"
+  [ -n "$wav" ] || return 0
+  rm -f "$wav" 2>/dev/null
+  notify "🚫 Dictation" "Запись отменена (Esc)"
 }
 
 transcribe_and_paste() {
@@ -73,7 +102,7 @@ transcribe_and_paste() {
     notify "🤫 Dictation" "Нечего распознавать"
     return
   fi
-  notify "⏳ Transcribing…" "GigaAM · yegorpc"
+  notify "⏳ Transcribing…" "GigaAM · локальный сервер"
   local token resp text
   token="$(cat "$TOKEN_FILE" 2>/dev/null || true)"
   if [ -z "$token" ]; then
@@ -119,6 +148,7 @@ except Exception:
 case "${1:-}" in
   --start) start_recording ;;
   --stop | --force-stop) stop_recording ;;
+  --cancel) cancel_recording ;;
   *)
     if [ -f "$STATE_FILE" ]; then
       stop_recording

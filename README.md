@@ -8,11 +8,27 @@
 
 Тишина → ничего не вставляется (silero VAD-гейт: модель не галлюцинирует
 «Okay.»/«Bye» на пустом аудио). Авто-стоп через 120 с — страховка.
-Esc — отмена записи.
+**Esc — отмена записи** (аудио выбрасывается, без транскрибации): на Mac —
+хоткей Hammerspoon, на Linux — evdev-наблюдатель `dictate-esc-watch`, живущий
+только во время записи (обычный Esc в приложениях не затрагивается).
 
 Одинаковый хоткей и API на обеих машинах (Mac + Linux), веса модели
 заквантованы в **int8** (~240 МБ вместо ~950 МБ), inference быстрый
 (RTF ~50 на CPU).
+
+## Быстрая установка
+
+Из корня репо, одной командой на каждой машине (идемпотентно — повторный
+запуск безопасен):
+
+```bash
+sh mac/install.sh      # macOS: сервер (launchd) + Hammerspoon-клиент + орб
+bash linux/install.sh  # Linux/KDE: сервер + клиенты + KWin-скрипт + systemd
+```
+
+Установщики проверяют зависимости, генерируют общий токен, разворачивают
+сервер в `~/gigaam-stt/` (venv + зависимости), настраивают автозапуск и
+клиенты. Ручные шаги — ниже.
 
 ## Архитектура
 
@@ -95,9 +111,11 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 ## Linux-клиент
 
 Зависимости: `ffmpeg`, `ydotool` + демон `ydotoold`, `wl-copy` (пакет
-wl-clipboard), Python 3 (dbus, gi), KWin.
+wl-clipboard), Python 3 (dbus, gi), KWin; для отмены по Esc — `python-evdev`
+(пакет evdev для Python 3).
 
-1. `linux/bin/dictate`, `linux/bin/dictate-dbus.py` → `~/bin/` (chmod +x).
+1. `linux/bin/dictate`, `linux/bin/dictate-dbus.py`,
+   `linux/bin/dictate-esc-watch` → `~/bin/` (chmod +x).
 2. Юниты: `linux/systemd/gigaam-dictate.service` (dbus-сервис),
    `linux/systemd/ydotoold.service` → `~/.config/systemd/user/`,
    `systemctl --user enable --now gigaam-dictate ydotoold`.
