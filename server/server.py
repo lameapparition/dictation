@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -124,6 +125,19 @@ def _wav_duration(path: Path) -> float:
         return wf.getnframes() / float(wf.getframerate())
 
 
+_SENT_END = re.compile(r"[.!?…]")
+
+
+def _strip_final_dot(text: str) -> str:
+    # GigaAM ставит точку и в конце короткой фразы; для диктовки из одного
+    # предложения она не нужна — убираем. У текста из нескольких предложений
+    # точку оставляем как есть.
+    t = text.rstrip()
+    if t.endswith(".") and not _SENT_END.search(t[:-1]):
+        return t[:-1].rstrip()
+    return text
+
+
 def _recognize(wav: Path, duration: float, language: str | None) -> dict:
     with _lock:
         t0 = time.monotonic()
@@ -152,6 +166,7 @@ def _recognize(wav: Path, duration: float, language: str | None) -> dict:
                     Segment(start=round(seg.start, 2), end=round(seg.end, 2), text=seg.text)
                 )
             text = " ".join(s.text for s in segments).strip()
+        text = _strip_final_dot(text)
         processing = time.monotonic() - t0
     rtf = round(duration / processing, 2) if processing > 0 and duration > 0 else None
     return {
