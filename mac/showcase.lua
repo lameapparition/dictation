@@ -1,5 +1,6 @@
 -- showcase.lua — подбор стиля/позиции орба диктовки (glass-модуль).
--- Запуск: hs -c "dofile(os.getenv('HOME')..'/.hammerspoon/showcase.lua')"
+-- Запуск из корня репо: hs -c "dofile('$PWD/mac/showcase.lua')"
+-- ($PWD раскрывает shell; require("glass") берётся из ~/.hammerspoon).
 -- Ряд орбов над Dock «дышит» DURATION секунд, потом исчезает сам.
 -- Варианты (electron-liquid-glass js/variants.ts):
 --   0=regular 2=dock 8=controlCenter 11=frosted 16=sidebar
