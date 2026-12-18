@@ -107,7 +107,7 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 
 | Переменная | По умолчанию | Смысл |
 |---|---|---|
-| `GIGAAM_HOST` | 127.0.0.1 | адрес бинда (на Linux-ПК для LAN — 0.0.0.0) |
+| `GIGAAM_HOST` | 127.0.0.1 | адрес бинда |
 | `GIGAAM_PORT` | 8100 | порт |
 | `GIGAAM_MODEL` | gigaam-v4-e2e-rnnt | id модели onnx-asr |
 | `GIGAAM_QUANT` | int8 | квантование (int8/fp16) |
