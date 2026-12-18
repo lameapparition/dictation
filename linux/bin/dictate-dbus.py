@@ -13,12 +13,10 @@ Toggle запускает ~/bin/dictate (toggle-скрипт: старт/сто�
 import os
 import subprocess
 import sys
-import time
 
 import dbus
 import dbus.service
 import dbus.mainloop.glib
-from dbus.lowlevel import HANDLER_RESULT_NOT_YET_HANDLED, MethodCallMessage
 from gi.repository import GLib
 
 NAME = "org.gigaam.Dictate"
@@ -26,22 +24,6 @@ OBJ_PATH = "/org/gigaam/Dictate"
 IFACE = "org.gigaam.Dictate"
 # Скрипт диктовки лежит рядом (в ~/bin)
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dictate")
-
-# Селектор сообщений: запоминает sender последнего входящего method call,
-# чтобы Note мог записать в лог, кто именно его вызвал (диагностика KWin).
-# Сигнатура селектора: (connection, message); обязателен возврат
-# HANDLER_RESULT_NOT_YET_HANDLED, иначе диспетчеризация метода ломается.
-_last_sender = None
-
-
-def _message_filter(connection, message):
-    global _last_sender
-    try:
-        if isinstance(message, MethodCallMessage):
-            _last_sender = message.get_sender()
-    except Exception:
-        pass
-    return HANDLER_RESULT_NOT_YET_HANDLED
 
 
 class DictateObject(dbus.service.Object):
@@ -60,22 +42,10 @@ class DictateObject(dbus.service.Object):
     def Ping(self):
         """Проверка живости (для диагностики)."""
 
-    @dbus.service.method(IFACE, in_signature="s", out_signature="")
-    def Note(self, message):
-        """Диагностика: дописывает строку в /tmp/gigaam-dictate-probe.log."""
-        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-        line = "[%s] sender=%s %s\n" % (stamp, _last_sender, message)
-        try:
-            with open("/tmp/gigaam-dictate-probe.log", "a", encoding="utf-8") as f:
-                f.write(line)
-        except OSError:
-            pass
-
 
 def main():
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
-    bus.add_message_filter(_message_filter)
     try:
         bus.request_name(
             NAME,
