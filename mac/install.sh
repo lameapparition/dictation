@@ -1,16 +1,22 @@
 #!/bin/sh
-# Установка диктовки GigaAM на macOS: STT-сервер (launchd) + клиент Hammerspoon.
+# Установка диктовки GigaAM на macOS.
 #
-# Запуск из любого места: sh mac/install.sh
-# Идемпотентно: повторный запуск безопасен (существующие .env/.venv/токен
-# не перезаписываются).
+# Запуск из любого места: sh mac/install.sh [--all | --client-only | --plugin-only]
+# Без аргументов в терминале — вопрос «что ставить». Идемпотентно:
+# повторный запуск безопасен (существующие .env/.venv/токен/конфиги не
+# перезаписываются).
 #
-# Что ставится:
-#   ~/gigaam-stt/                    — сервер (venv, веса ~240 МБ при первом запуске)
-#   ~/Library/LaunchAgents/com.gigaam-stt.plist — автозапуск сервера
-#   ~/.hammerspoon/dictate.lua       — клиент (хоткей Ctrl+⌥V)
-#   ~/.hammerspoon/glass.so          — орб «liquid glass» (сборка clang'ом)
-#   ~/.config/opencode/gigaam-stt.token — общий токен сервера и клиентов
+# Компоненты:
+#   сервер (всегда)   — ~/gigaam-stt/ (venv, веса ~240 МБ при первом запуске),
+#                       автозапуск launchd, токен
+#   клиент (опция)    — системная диктовка в любых приложениях по хоткею
+#                       Ctrl+⌥V: ~/.hammerspoon/dictate.lua + орб glass.so
+#   плагин (опция)    — голосовой ввод внутри OpenCode (Ctrl+R):
+#                       ~/.config/opencode/plugins/gigaam-stt/ (opencode/install.sh)
+#
+# Системный клиент работает и внутри OpenCode (вставка в активное поле),
+# плагин добавляет удобства внутри промпта: кнопка 🎤 в футере, Enter —
+# стоп и автоотправка.
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,24 +27,60 @@ PLIST="$HOME/Library/LaunchAgents/com.gigaam-stt.plist"
 PLIST_SRC="$ROOT/server/mac/com.gigaam-stt.plist"
 PORT=8100
 
+MODE="all"
+usage() {
+  cat <<EOF
+Использование: sh mac/install.sh [РЕЖИМ]
+  --all          сервер + системный клиент + плагин OpenCode (по умолчанию)
+  --client-only  сервер + системный клиент (диктовка хоткеем в любых приложениях)
+  --plugin-only  сервер + плагин OpenCode (голосовой ввод внутри промпта)
+  --help         эта справка
+Без аргументов в терминале появится вопрос о выборе.
+EOF
+}
+for arg in "$@"; do
+  case "$arg" in
+    --all)         MODE="all" ;;
+    --client-only) MODE="client" ;;
+    --plugin-only) MODE="plugin" ;;
+    --help)        usage; exit 0 ;;
+    *)             printf 'Неизвестный аргумент: %s\n\n' "$arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+if [ "$#" -eq 0 ] && [ -t 0 ]; then
+  printf 'Что установить?\n'
+  printf '  1) Всё: системная диктовка (Ctrl+⌥V) + плагин OpenCode\n'
+  printf '  2) Только системный клиент (диктовка хоткеем в любых приложениях)\n'
+  printf '  3) Только плагин OpenCode (голосовой ввод внутри промпта)\n'
+  printf 'Выбор [1]: '
+  read -r choice
+  case "$choice" in
+    2) MODE="client" ;;
+    3) MODE="plugin" ;;
+    *) MODE="all" ;;
+  esac
+fi
+
 say()  { printf '==> %s\n' "$*"; }
 fail() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 
-# --- 1. Зависимости -------------------------------------------------------
+# --- 1. Зависимости --------------------------------------------------------
 say "проверка зависимостей"
-command -v clang   >/dev/null 2>&1 || fail "clang не найден — установи Xcode Command Line Tools (xcode-select --install)"
-[ -d /Applications/Hammerspoon.app ] || command -v hs >/dev/null 2>&1 \
-  || fail "Hammerspoon не найден — brew install --cask hammerspoon"
+command -v curl >/dev/null 2>&1 || fail "curl не найден"
 FFMPEG="$(command -v ffmpeg 2>/dev/null || true)"
 [ -n "$FFMPEG" ] || fail "ffmpeg не найден — brew install ffmpeg"
-case "$FFMPEG" in
-  /opt/homebrew/bin/*) ;;
-  *) say "ВНИМАНИЕ: ffmpeg по пути $FFMPEG, а клиент диктует /opt/homebrew/bin/ffmpeg"
-     say "(на Intel-Mac поправишь FFMPEG в ~/.hammerspoon/dictate.lua вручную)" ;;
-esac
-command -v curl >/dev/null 2>&1 || fail "curl не найден"
+if [ "$MODE" != "plugin" ]; then
+  command -v clang >/dev/null 2>&1 || fail "clang не найден — установи Xcode Command Line Tools (xcode-select --install)"
+  [ -d /Applications/Hammerspoon.app ] || command -v hs >/dev/null 2>&1 \
+    || fail "Hammerspoon не найден — brew install --cask hammerspoon"
+  case "$FFMPEG" in
+    /opt/homebrew/bin/*) ;;
+    *) say "ВНИМАНИЕ: ffmpeg по пути $FFMPEG, а клиент диктует /opt/homebrew/bin/ffmpeg"
+       say "(на Intel-Mac поправишь FFMPEG в ~/.hammerspoon/dictate.lua вручную)" ;;
+  esac
+fi
 
-# --- 2. Сервер: файлы ------------------------------------------------------
+# --- 2. Сервер: файлы (всегда) ---------------------------------------------
 say "развёртывание сервера в $APP_DIR"
 mkdir -p "$APP_DIR"
 cp "$ROOT/server/server.py" "$ROOT/server/smoke.py" "$ROOT/server/requirements.txt" "$APP_DIR/"
@@ -105,22 +147,48 @@ until curl -sf "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; do
 done
 say "сервер работает: http://127.0.0.1:$PORT/health"
 
-# --- 6. Hammerspoon --------------------------------------------------------
-say "установка клиента Hammerspoon"
-mkdir -p "$HS_DIR"
-cp "$ROOT/mac/dictate.lua" "$HS_DIR/dictate.lua"
-if [ ! -f "$HS_DIR/init.lua" ] || ! grep -q 'require("dictate")' "$HS_DIR/init.lua"; then
-  echo 'require("dictate")' >> "$HS_DIR/init.lua"
+# --- 6. Системный клиент: Hammerspoon --------------------------------------
+if [ "$MODE" != "plugin" ]; then
+  say "установка клиента Hammerspoon"
+  mkdir -p "$HS_DIR"
+  cp "$ROOT/mac/dictate.lua" "$HS_DIR/dictate.lua"
+  if [ ! -f "$HS_DIR/init.lua" ] || ! grep -q 'require("dictate")' "$HS_DIR/init.lua"; then
+    echo 'require("dictate")' >> "$HS_DIR/init.lua"
+  fi
+  say "сборка glass.so и перезапуск Hammerspoon"
+  sh "$ROOT/mac/build-glass.sh"
 fi
-say "сборка glass.so и перезапуск Hammerspoon"
-sh "$ROOT/mac/build-glass.sh"
 
+# --- 7. Плагин OpenCode ----------------------------------------------------
+if [ "$MODE" != "client" ]; then
+  sh "$ROOT/opencode/install.sh"
+fi
+
+# --- Итог ------------------------------------------------------------------
 cat <<EOF
 
-Готово. Диктовка:
+Готово. Сервер: $APP_DIR (лог: server.log), токен: $TOKEN_FILE
+EOF
+case "$MODE" in
+  client)
+    cat <<EOF
+Системная диктовка:
   хоткей   Ctrl+⌥V — старт/стоп записи, после стопа текст вставляется
   отмена   Esc во время записи
-  сервер   $APP_DIR (лог: server.log)
-  токен    $TOKEN_FILE
 Первый запуск записи может быть медленнее — сервер прогревается.
 EOF
+    ;;
+  plugin)
+    printf 'Плагин OpenCode — см. память выше (хоткей Ctrl+R в промпте).\n'
+    ;;
+  *)
+    cat <<EOF
+Системная диктовка:
+  хоткей   Ctrl+⌥V — старт/стоп записи, после стопа текст вставляется
+  отмена   Esc во время записи
+Плагин OpenCode:
+  хоткей   Ctrl+R в промпте — старт/стоп, Enter — стоп и автоотправка
+Первый запуск записи может быть медленнее — сервер прогревается.
+EOF
+    ;;
+esac

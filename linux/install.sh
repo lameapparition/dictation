@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # Установка диктовки GigaAM на Linux (KDE Plasma / Wayland).
 #
-# Запуск из любого места: bash linux/install.sh
-# Идемпотентно: повторный запуск безопасен (существующие .env/.venv/токен
-# не перезаписываются).
+# Запуск из любого места: bash linux/install.sh [--all | --client-only | --plugin-only]
+# Без аргументов в терминале — вопрос «что ставить». Идемпотентно:
+# повторный запуск безопасен (существующие .env/.venv/токен/конфиги не
+# перезаписываются).
 #
-# Что ставится:
-#   ~/gigaam-stt/                          — сервер (venv, веса ~240 МБ при первом запуске)
-#   ~/bin/dictate, dictate-dbus.py, dictate-esc-watch — клиенты
-#   ~/.local/share/kwin/scripts/dictation/ — KWin-скрипт (хоткей Ctrl+Alt+V)
-#   ~/.config/systemd/user/                — юниты gigaam-stt, gigaam-dictate, ydotoold
-#   ~/.config/opencode/gigaam-stt.token    — общий токен сервера и клиентов
+# Компоненты:
+#   сервер (всегда)   — ~/gigaam-stt/ (venv, веса ~240 МБ при первом запуске),
+#                       systemd-юнит gigaam-stt, токен
+#   клиент (опция)    — системная диктовка в любых приложениях по хоткею
+#                       Ctrl+Alt+V: ~/bin/*, KWin-скрипт, юниты gigaam-dictate
+#                       и ydotoold
+#   плагин (опция)    — голосовой ввод внутри OpenCode (Ctrl+R):
+#                       ~/.config/opencode/plugins/gigaam-stt/ (opencode/install.sh)
+#
+# Системный клиент работает и внутри OpenCode (вставка в активное поле),
+# плагин добавляет удобства внутри промпта: кнопка 🎤 в футере, Enter —
+# стоп и автоотправка.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,28 +28,74 @@ UNIT_DIR="$HOME/.config/systemd/user"
 TOKEN_FILE="$HOME/.config/opencode/gigaam-stt.token"
 PORT=8100
 
+MODE="all"
+usage() {
+  cat <<EOF
+Использование: bash linux/install.sh [РЕЖИМ]
+  --all          сервер + системный клиент + плагин OpenCode (по умолчанию)
+  --client-only  сервер + системный клиент (диктовка хоткеем в любых приложениях)
+  --plugin-only  сервер + плагин OpenCode (голосовой ввод внутри промпта)
+  --help         эта справка
+Без аргументов в терминале появится вопрос о выборе.
+EOF
+}
+for arg in "$@"; do
+  case "$arg" in
+    --all)         MODE="all" ;;
+    --client-only) MODE="client" ;;
+    --plugin-only) MODE="plugin" ;;
+    --help)        usage; exit 0 ;;
+    *)             printf 'Неизвестный аргумент: %s\n\n' "$arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+if [ "$#" -eq 0 ] && [ -t 0 ]; then
+  printf 'Что установить?\n'
+  printf '  1) Всё: системная диктовка (Ctrl+Alt+V) + плагин OpenCode\n'
+  printf '  2) Только системный клиент (диктовка хоткеем в любых приложениях)\n'
+  printf '  3) Только плагин OpenCode (голосовой ввод внутри промпта)\n'
+  printf 'Выбор [1]: '
+  read -r choice
+  case "$choice" in
+    2) MODE="client" ;;
+    3) MODE="plugin" ;;
+    *) MODE="all" ;;
+  esac
+fi
+
 say()  { printf '==> %s\n' "$*"; }
 fail() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 
 # --- 1. Зависимости --------------------------------------------------------
 say "проверка зависимостей"
 missing=()
-for cmd in python3 ffmpeg wl-copy ydotool ydotoold setsid notify-send curl; do
+for cmd in python3 ffmpeg curl; do
   command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
 done
 if [ "${#missing[@]}" -gt 0 ]; then
   fail "не хватает: ${missing[*]}
-  Debian/Ubuntu: sudo apt install ffmpeg wl-clipboard ydotool libnotify-bin curl
-  Fedora:        sudo dnf install ffmpeg wl-clipboard ydotool libnotify curl
-  Arch:          sudo pacman -S ffmpeg wl-clipboard ydotool libnotify curl"
+  Debian/Ubuntu: sudo apt install ffmpeg curl
+  Fedora:        sudo dnf install ffmpeg curl
+  Arch:          sudo pacman -S ffmpeg curl"
 fi
-python3 -c "import evdev" >/dev/null 2>&1 \
-  || say "ВНИМАНИЕ: пакет evdev не найден — отмена по Esc работать не будет" \
-         "(Debian/Ubuntu: python3-evdev, Fedora: python-evdev, Arch: python-evdev)"
-command -v kwriteconfig6 >/dev/null 2>&1 \
-  || say "ВНИМАНИЕ: kwriteconfig6 не найден — KWin-скрипт придётся включить вручную"
+if [ "$MODE" != "plugin" ]; then
+  missing=()
+  for cmd in wl-copy ydotool ydotoold setsid notify-send; do
+    command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    fail "для системного клиента не хватает: ${missing[*]}
+  Debian/Ubuntu: sudo apt install wl-clipboard ydotool libnotify-bin
+  Fedora:        sudo dnf install wl-clipboard ydotool libnotify
+  Arch:          sudo pacman -S wl-clipboard ydotool libnotify"
+  fi
+  python3 -c "import evdev" >/dev/null 2>&1 \
+    || say "ВНИМАНИЕ: пакет evdev не найден — отмена по Esc работать не будет" \
+           "(Debian/Ubuntu: python3-evdev, Fedora: python-evdev, Arch: python-evdev)"
+  command -v kwriteconfig6 >/dev/null 2>&1 \
+    || say "ВНИМАНИЕ: kwriteconfig6 не найден — KWin-скрипт придётся включить вручную"
+fi
 
-# --- 2. Сервер -------------------------------------------------------------
+# --- 2. Сервер (всегда) ----------------------------------------------------
 say "развёртывание сервера в $APP_DIR"
 mkdir -p "$APP_DIR" "$UNIT_DIR"
 cp "$ROOT/server/server.py" "$ROOT/server/smoke.py" "$ROOT/server/requirements.txt" "$APP_DIR/"
@@ -73,24 +126,10 @@ if [ ! -f "$APP_DIR/.env" ]; then
 fi
 chmod 600 "$APP_DIR/.env" "$TOKEN_FILE"
 
-# --- 4. Клиенты ------------------------------------------------------------
-say "установка клиентов в $BIN_DIR"
-mkdir -p "$BIN_DIR"
-cp "$ROOT/linux/bin/dictate" "$ROOT/linux/bin/dictate-dbus.py" "$ROOT/linux/bin/dictate-esc-watch" "$BIN_DIR/"
-chmod +x "$BIN_DIR/dictate" "$BIN_DIR/dictate-dbus.py" "$BIN_DIR/dictate-esc-watch"
-
-# --- 5. KWin-скрипт --------------------------------------------------------
-say "установка KWin-скрипта"
-mkdir -p "$KWIN_DIR/contents/code"
-cp "$ROOT/linux/kwin/dictation/contents/code/main.js" "$KWIN_DIR/contents/code/main.js"
-cp "$ROOT/linux/kwin/dictation/metadata.json" "$KWIN_DIR/metadata.json"
-
-# --- 6. systemd-юниты ------------------------------------------------------
-say "установка systemd-юнитов и запуск сервисов"
-mkdir -p "$UNIT_DIR"
-cp "$ROOT/linux/systemd/gigaam-dictate.service" "$ROOT/linux/systemd/ydotoold.service" "$UNIT_DIR/"
+# --- 4. Сервер: автозапуск и готовность ------------------------------------
+say "запуск сервера"
 systemctl --user daemon-reload
-systemctl --user enable --now gigaam-stt gigaam-dictate ydotoold >/dev/null
+systemctl --user enable --now gigaam-stt >/dev/null
 
 say "ожидание сервера (первый запуск скачивает веса ~240 МБ)"
 i=0
@@ -101,20 +140,62 @@ until curl -sf "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; do
 done
 say "сервер работает: http://127.0.0.1:$PORT/health"
 
-# --- 7. Включение KWin-скрипта --------------------------------------------
-if command -v kwriteconfig6 >/dev/null 2>&1; then
-  kwriteconfig6 --file kwinrc --group Script --key dictationEnabled true
+# --- 5. Системный клиент ---------------------------------------------------
+if [ "$MODE" != "plugin" ]; then
+  say "установка клиентов в $BIN_DIR"
+  mkdir -p "$BIN_DIR"
+  cp "$ROOT/linux/bin/dictate" "$ROOT/linux/bin/dictate-dbus.py" "$ROOT/linux/bin/dictate-esc-watch" "$BIN_DIR/"
+  chmod +x "$BIN_DIR/dictate" "$BIN_DIR/dictate-dbus.py" "$BIN_DIR/dictate-esc-watch"
+
+  say "установка KWin-скрипта"
+  mkdir -p "$KWIN_DIR/contents/code"
+  cp "$ROOT/linux/kwin/dictation/contents/code/main.js" "$KWIN_DIR/contents/code/main.js"
+  cp "$ROOT/linux/kwin/dictation/metadata.json" "$KWIN_DIR/metadata.json"
+
+  say "установка systemd-юнитов и запуск сервисов"
+  mkdir -p "$UNIT_DIR"
+  cp "$ROOT/linux/systemd/gigaam-dictate.service" "$ROOT/linux/systemd/ydotoold.service" "$UNIT_DIR/"
+  systemctl --user daemon-reload
+  systemctl --user enable --now gigaam-dictate ydotoold >/dev/null
+
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kwinrc --group Script --key dictationEnabled true
+  fi
 fi
 
-cat <<EOF
+# --- 6. Плагин OpenCode ----------------------------------------------------
+if [ "$MODE" != "client" ]; then
+  bash "$ROOT/opencode/install.sh"
+fi
 
-Готово. Диктовка:
+# --- Итог ------------------------------------------------------------------
+printf 'Готово. Сервер: %s (логи: journalctl --user -u gigaam-stt), токен: %s\n' "$APP_DIR" "$TOKEN_FILE"
+case "$MODE" in
+  client)
+    cat <<EOF
+Системная диктовка:
   хоткей   Ctrl+Alt+V — старт/стоп записи, после стопа текст вставляется
   отмена   Esc во время записи
-  сервер   $APP_DIR (логи: journalctl --user -u gigaam-stt)
-  токен    $TOKEN_FILE
 
 ВНИМАНИЕ: если KWin-скрипт ещё не загружен (свежая установка), включи его
 в «Параметры системы → Рабочий стол → Скрипты KWin → Dictation» или
 перезайди в сессию — хоткей появится только после загрузки скрипта.
 EOF
+    ;;
+  plugin)
+    printf 'Плагин OpenCode — см. память выше (хоткей Ctrl+R в промпте).\n'
+    ;;
+  *)
+    cat <<EOF
+Системная диктовка:
+  хоткей   Ctrl+Alt+V — старт/стоп записи, после стопа текст вставляется
+  отмена   Esc во время записи
+Плагин OpenCode:
+  хоткей   Ctrl+R в промпте — старт/стоп, Enter — стоп и автоотправка
+
+ВНИМАНИЕ: если KWin-скрипт ещё не загружен (свежая установка), включи его
+в «Параметры системы → Рабочий стол → Скрипты KWin → Dictation» или
+перезайди в сессию — хоткей появится только после загрузки скрипта.
+EOF
+    ;;
+esac

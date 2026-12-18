@@ -22,13 +22,23 @@
 запуск безопасен):
 
 ```bash
-sh mac/install.sh      # macOS: сервер (launchd) + Hammerspoon-клиент + орб
-bash linux/install.sh  # Linux/KDE: сервер + клиенты + KWin-скрипт + systemd
+sh mac/install.sh      # macOS
+bash linux/install.sh  # Linux/KDE
 ```
 
 Установщики проверяют зависимости, генерируют общий токен, разворачивают
-сервер в `~/gigaam-stt/` (venv + зависимости), настраивают автозапуск и
-клиенты. Ручные шаги — ниже.
+сервер в `~/gigaam-stt/` (venv + зависимости) и настраивают автозапуск.
+В терминале спросить «что ставить» — или задать флагами:
+
+- `--all` (по умолчанию) — сервер + системный клиент + плагин OpenCode;
+- `--client-only` — сервер + системный клиент (диктовка хоткеем
+  Ctrl+Alt+V / Ctrl+⌥V в любых приложениях, включая OpenCode);
+- `--plugin-only` — сервер + плагин OpenCode (голосовой ввод внутри
+  промпта: Ctrl+R, кнопка 🎤 в футере, Enter — стоп и автоотправка).
+
+Только плагин (сервер уже стоит) — автономно: `sh opencode/install.sh`.
+
+Ручные шаги — ниже.
 
 ## Архитектура
 
@@ -41,7 +51,7 @@ bash linux/install.sh  # Linux/KDE: сервер + клиенты + KWin-скр�
 | `server/` | HTTP-сервер распознавания (FastAPI, CPU-only): gigaam-v4-e2e-rnnt int8 + silero VAD; запускается локально на каждой машине |
 | `mac/` | Клиент macOS: Hammerspoon `dictate.lua` (запись ffmpeg/avfoundation → HTTP → вставка) + `glass.m` — ObjC-модуль орба «liquid glass» (NSGlassEffectView) над Dock; `install.sh` — установка стека |
 | `linux/` | Клиент Linux (KDE/Wayland): KWin-скрипт хоткея → D-Bus `org.gigaam.Dictate` → `~/bin/dictate` (запись ffmpeg → ydotool-вставка); `install.sh` — установка всего стека |
-| `opencode/` | Плагин OpenCode: голосовой ввод внутри промпта (`Ctrl+R`) + пример конфига |
+| `opencode/` | Плагин OpenCode: голосовой ввод внутри промпта (`Ctrl+R`) + пример конфига; `install.sh` — автономная установка плагина |
 
 ## Сервер
 
