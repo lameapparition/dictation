@@ -12,6 +12,7 @@ Esc проходит и в активное приложение; наблюда
 
 Использование: dictate-esc-watch <state-file> <dictate-script>
 """
+import errno
 import os
 import select
 import subprocess
@@ -72,7 +73,11 @@ def main():
                     continue
                 try:
                     events = dev.read()
-                except OSError:
+                except OSError as e:
+                    if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                        # select проснулся зря, данных ещё нет — устройство
+                        # живо, продолжаем.
+                        continue
                     # Устройство отвалилось — больше не слушаем его.
                     devs.pop(fd, None)
                     if fd in fds:
