@@ -85,8 +85,16 @@ chmod 600 "$APP_DIR/.env" "$TOKEN_FILE"
 say "установка launchd-агента"
 mkdir -p "$HOME/Library/LaunchAgents"
 sed "s|/Users/yegorplatonov|$HOME|g" "$PLIST_SRC" > "$PLIST"
+# bootout асинхронный: сразу после него bootstrap может упасть с I/O error —
+# ретраим.
 launchctl bootout "gui/$(id -u)/com.gigaam-stt" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+sleep 1
+i=0
+until launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; do
+  i=$((i + 1))
+  [ "$i" -ge 10 ] && fail "launchctl bootstrap не удался — проверь launchctl print gui/$(id -u)/com.gigaam-stt"
+  sleep 1
+done
 
 say "ожидание сервера (первый запуск скачивает веса ~240 МБ)"
 i=0
