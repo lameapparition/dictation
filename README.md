@@ -59,7 +59,8 @@ cp .env.example .env   # вписать токен, chmod 600 .env
 
 - **macOS**: скопируй `server/mac/run.sh` в `~/gigaam-stt/` и
   `server/mac/com.gigaam-stt.plist` в `~/Library/LaunchAgents/`
-  (в plist прописаны абсолютные пути — поправь под своего пользователя),
+  (в plist плейсхолдер `__HOME__` — замени на путь своего домашнего
+  каталога; `mac/install.sh` делает это сам),
   затем `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gigaam-stt.plist`
   (RunAtLoad + KeepAlive; логи в `~/gigaam-stt/server.log`).
 - **Linux**: код сервера — в `~/gigaam-stt/` (юнит ссылается на `%h/gigaam-stt`),

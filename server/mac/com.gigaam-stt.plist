@@ -6,10 +6,10 @@
 	<string>com.gigaam-stt</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/yegorplatonov/gigaam-stt/run.sh</string>
+		<string>__HOME__/gigaam-stt/run.sh</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/yegorplatonov/gigaam-stt</string>
+	<string>__HOME__/gigaam-stt</string>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
@@ -17,8 +17,8 @@
 	<key>ThrottleInterval</key>
 	<integer>10</integer>
 	<key>StandardOutPath</key>
-	<string>/Users/yegorplatonov/gigaam-stt/server.log</string>
+	<string>__HOME__/gigaam-stt/server.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/yegorplatonov/gigaam-stt/server.log</string>
+	<string>__HOME__/gigaam-stt/server.log</string>
 </dict>
 </plist>

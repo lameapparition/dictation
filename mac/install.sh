@@ -84,7 +84,7 @@ chmod 600 "$APP_DIR/.env" "$TOKEN_FILE"
 # --- 5. launchd ------------------------------------------------------------
 say "установка launchd-агента"
 mkdir -p "$HOME/Library/LaunchAgents"
-sed "s|/Users/yegorplatonov|$HOME|g" "$PLIST_SRC" > "$PLIST"
+sed "s|__HOME__|$HOME|g" "$PLIST_SRC" > "$PLIST"
 # bootout асинхронный: сразу после него bootstrap может упасть с I/O error —
 # ретраим.
 launchctl bootout "gui/$(id -u)/com.gigaam-stt" 2>/dev/null || true

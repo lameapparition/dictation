@@ -1,11 +1,11 @@
 {
     "KPlugin": {
         "Name": "Dictation Hotkey",
-        "Description": "Ctrl+Alt+V toggles GigaAM dictation: record, transcribe on yegorpc, paste into the focused field",
+        "Description": "Ctrl+Alt+V toggles GigaAM dictation: record, transcribe on the local GigaAM server, paste into the focused field",
         "Icon": "microphone",
         "Authors": [
             {
-                "Name": "yegor"
+                "Name": "lameapparition"
             }
         ],
         "Id": "dictation",

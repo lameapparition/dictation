@@ -20,7 +20,8 @@
 set -u
 
 ENDPOINT="http://127.0.0.1:8100/v1/audio/transcriptions"
-USER_HOME="${HOME:-/home/yegor}"
+USER_HOME="${HOME:-}"
+[ -n "$USER_HOME" ] || { echo "HOME не задан" >&2; exit 1; }
 TOKEN_FILE="$USER_HOME/.config/opencode/gigaam-stt.token"
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
 STATE_FILE="$RUNTIME/gigaam-dictate.state"
