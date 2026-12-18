@@ -190,22 +190,32 @@ curl -H "Authorization: Bearer $TOKEN" -F "file=@tests/example.wav" \
 
 ## Плагин OpenCode (голосовой ввод внутри OpenCode)
 
-Отдельный компонент стека: диктовка прямо в промпте OpenCode — `Ctrl+R`
-старт/стоп (стоп вставляет текст), `Enter` — стоп и автоотправка, `Esc` —
-отмена, кнопка 🎤 в футере. Исходники — в `opencode/plugins/gigaam-stt/`
-(TypeScript, без npm-зависимостей; ffmpeg нужен только для записи).
+Отдельный компонент стека — диктовка прямо в промпте OpenCode.
+Системная диктовка работает и внутри OpenCode (вставка в активное поле),
+а плагин добавляет удобства именно промпта:
 
-Установка:
+- **Ctrl+R** — старт/стоп записи (стоп вставляет текст в промпт);
+- **Enter** во время записи — стоп и автоотправка;
+- **Esc** — отмена записи;
+- **кнопка 🎤 в футере** — старт записи мышью, с индикаторами состояния
+  («Listening…», «… transcribing»);
+- исходники — `opencode/plugins/gigaam-stt/` (TypeScript, без npm-
+  зависимостей; ffmpeg нужен только для записи).
 
-1. Скопируй `opencode/plugins/gigaam-stt/*.ts(x)` →
-   `~/.config/opencode/plugins/gigaam-stt/` (авто-discovery плагинов).
-2. `opencode/gigaam-stt.json.example` → `~/.config/opencode/gigaam-stt.json`
-   (на Linux — `pulse`/`default` вместо `avfoundation`/`:0`) и там же
-   `gigaam-stt.token` (chmod 600, тот же токен, что у сервера).
-3. Разрешение конфликта с дефолтным `Ctrl+R` (переименование сессии):
-   `"keybinds": {"session.rename": "none"}` в `~/.config/opencode/cli.json`.
-4. Перезапусти OpenCode.
+Установка — `opencode/install.sh` (либо через `mac/install.sh` /
+`linux/install.sh` в режимах `--all` / `--plugin-only`, см. «Быстрая
+установка»): кладёт файлы плагина в `~/.config/opencode/plugins/gigaam-stt/`
+(авто-discovery OpenCode), создаёт конфиг `gigaam-stt.json`, если его нет
+(дефолты записи под платформу: macOS — `avfoundation`/`:0`, Linux —
+`pulse`/`default`), и токен, если его нет. Существующие файлы не
+перезаписывает.
+
+Перезапустите OpenCode после установки. Токен — `gigaam-stt.token` рядом
+с конфигом; он должен совпадать с `GIGAAM_API_TOKEN` в `.env` сервера
+(иначе 401). Если Ctrl+R конфликтует с дефолтным переименованием сессии —
+выставьте `"keybinds": {"session.rename": "none"}` в
+`~/.config/opencode/cli.json`.
 
 Endpoint по умолчанию — локальный сервер `http://127.0.0.1:8100/...`
-(guard конфига: только https или private/local хосты). Подробности и
-полная таблица полей — в `opencode/plugins/gigaam-stt/README.md`.
+(guard конфига плагина: только https или private/local хосты). Полная
+таблица полей — в `opencode/plugins/gigaam-stt/README.md`.
