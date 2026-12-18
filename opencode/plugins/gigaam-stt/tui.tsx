@@ -10,6 +10,12 @@ type State = "idle" | "recording" | "processing"
 const RECORDING_MODE = "gigaam-stt"
 const DEFAULT_KEYBIND = "ctrl+r"
 
+// Footer indicator colors: green square when idle, blinking red while recording.
+const IDLE_SQUARE_FG = "#3fb950"
+const REC_SQUARE_ON = "#f85149"
+const REC_SQUARE_OFF = "#5e2e2e"
+const BLINK_INTERVAL_MS = 500
+
 const errorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message
   return String(error)
@@ -20,12 +26,14 @@ export default Plugin.define({
   setup(context) {
     const [state, setState] = createSignal<State>("idle")
     const [config, setConfig] = createSignal<GigaamSttConfig | null>(null)
+    const [blinkOn, setBlinkOn] = createSignal(true)
 
     let recorder: RecorderHandle | null = null
     let abortController: AbortController | null = null
     let popMode: (() => void) | null = null
     let maxTimer: ReturnType<typeof setTimeout> | null = null
     let submitTimer: ReturnType<typeof setTimeout> | null = null
+    let blinkTimer: ReturnType<typeof setInterval> | null = null
     let disposed = false
 
     const notify = (message: string, variant: "info" | "success" | "warning" | "error" = "info") => {
@@ -51,6 +59,18 @@ export default Plugin.define({
       }
     }
 
+    const startBlink = () => {
+      if (blinkTimer !== null) return
+      setBlinkOn(true)
+      blinkTimer = setInterval(() => setBlinkOn((value) => !value), BLINK_INTERVAL_MS)
+    }
+
+    const stopBlink = () => {
+      if (blinkTimer === null) return
+      clearInterval(blinkTimer)
+      blinkTimer = null
+    }
+
     const enterMode = () => {
       if (popMode === null) popMode = context.keymap.mode.push(RECORDING_MODE)
     }
@@ -63,6 +83,7 @@ export default Plugin.define({
 
     const finish = () => {
       clearMaxTimer()
+      stopBlink()
       if (state() !== "idle") setState("idle")
       exitMode()
     }
@@ -120,7 +141,8 @@ export default Plugin.define({
       recorder = handle
       setState("recording")
       enterMode()
-      notify(`Listening… ${loaded.keybind} — stop and insert, Esc — cancel`, "info")
+      startBlink()
+      notify(`Recording… ${loaded.keybind} — stop and insert, Esc — cancel`, "info")
       const maxSeconds = loaded.capture.maxSeconds
       if (maxSeconds > 0) {
         maxTimer = setTimeout(() => {
@@ -235,44 +257,46 @@ export default Plugin.define({
       ],
     }))
 
-    // Prompt footer: microphone button + recording indicator, prepended so it
-    // sits left of the location path; in flow, so the path and shortcut hints
-    // stay visible (the path truncates to make room). Click: idle starts
-    // recording, recording stops+inserts, transcribing cancels. Hotkeys
-    // (Ctrl+R / Enter / Esc) stay available as well.
+    // Prompt footer: TUI-style status indicator, prepended so it sits left of
+    // the location path; in flow, so the path and shortcut hints stay visible
+    // (the path truncates to make room). Idle: green square + "Record";
+    // recording: blinking red square + "Recording"; transcribing: nothing
+    // (Esc still cancels). Click: idle starts recording, recording stops and
+    // inserts. Hotkeys (Ctrl+R / Enter / Esc) stay available as well.
     type ClickEvent = { button: number }
-    const onMicClick = (event: ClickEvent) => {
+    const onIndicatorClick = (event: ClickEvent) => {
       if (event.button !== 0) return // MouseButton.LEFT
       const current = state()
       if (current === "idle") void start()
       else if (current === "recording") void stop(false)
-      else cancel()
     }
 
     context.ui.slot({
       prepend: "prompt.footer.status",
-      render: () => (
-        <box paddingLeft={2} flexShrink={0} onMouseUp={onMicClick}>
-          <text
-            fg={
-              state() === "recording"
-                ? context.theme.text.base
-                : context.theme.text.muted
-            }
-          >
-            {state() === "idle"
-              ? `🎤 ${keybindOf()}`
-              : state() === "recording"
-                ? "Listening... 🔴"
-                : "… transcribing (Esc cancels)"}
-          </text>
-        </box>
-      ),
+      render: () => {
+        const current = state()
+        if (current === "processing") return null
+        const idle = current === "idle"
+        return (
+          <box paddingLeft={2} flexShrink={0} flexDirection="row" onMouseUp={onIndicatorClick}>
+            <text fg={idle ? IDLE_SQUARE_FG : blinkOn() ? REC_SQUARE_ON : REC_SQUARE_OFF}>
+              ■
+            </text>
+            <text
+              fg={idle ? context.theme.text.muted : context.theme.text.base}
+              paddingLeft={1}
+            >
+              {idle ? "Record" : "Recording"}
+            </text>
+          </box>
+        )
+      },
     })
 
     return async () => {
       disposed = true
       clearMaxTimer()
+      stopBlink()
       if (submitTimer !== null) {
         clearTimeout(submitTimer)
         submitTimer = null
