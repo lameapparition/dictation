@@ -111,8 +111,9 @@ KWin-скрипт и systemd-юниты (сервер, D-Bus-сервис, `ydot
 
 ## Сервер
 
-Модель скачивается автоматически при первом запуске (HF hub, int8-варианты),
-VAD — тоже. Нужен `ffmpeg` в PATH.
+Модель ([GigaAM](https://github.com/salute-developers/GigaAM)) скачивается
+автоматически при первом запуске (HF hub, int8-варианты), VAD — тоже.
+Нужен `ffmpeg` в PATH.
 
 ```bash
 cd server
